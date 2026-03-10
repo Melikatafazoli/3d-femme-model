@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Body Simulator</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+        }
+        
+        /* Settings panel style */
+        #controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            width: 280px;
+            z-index: 100;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        
+        h3 {
+            margin-top: 0; 
+            color: #2c3e50; 
+            text-align: center;
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+        }
+
+        .control-group { margin-bottom: 20px; }
+        .control-group label { 
+            display: flex; 
+            justify-content: space-between;
+            margin-bottom: 8px; 
+            font-size: 0.9rem;
+            font-weight: 600; 
+            color: #34495e; 
+        }
+        
+        input[type="range"] { 
+            width: 100%; 
+            cursor: pointer; 
+            accent-color: #3498db;
+        }
+        
+        .value-display { 
+            color: #3498db; 
+            font-weight: bold; 
+            background: #e8f4f8;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+        }
+
+        .info-box {
+            font-size: 0.8rem;
+            color: #7f8c8d;
+            text-align: justify;
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px dashed #bdc3c7;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <h3>Body Shape Settings</h3>
+        
+        <div class="control-group">
+            <label for="heightSlider">Height <span id="heightVal" class="value-display">170</span></label>
+            <input type="range" id="heightSlider" min="150" max="200" value="170" step="1">
+        </div>
+        
+        <div class="control-group">
+            <label for="weightSlider">Overall Weight <span id="weightVal" class="value-display">0%</span></label>
+            <input type="range" id="weightSlider" min="-50" max="100" value="0" step="1">
+        </div>
+
+        <div class="control-group">
+            <label for="bellySlider">Belly Size <span id="bellyVal" class="value-display">0%</span></label>
+            <input type="range" id="bellySlider" min="0" max="100" value="0" step="1">
+        </div>
+
+        <div class="control-group">
+            <label for="hipsSlider">Lower Body Volume <span id="hipsVal" class="value-display">0%</span></label>
+            <input type="range" id="hipsSlider" min="-20" max="100" value="0" step="1">
+        </div>
+
+        <div class="info-box">
+            Engineer Tootkar, if you paid this much attention to this image that you saw this text, know that this project is impossible. :))
+        </div>
+    </div>
+
+    <!-- Using Import Maps for Three.js modules -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        // import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; // Uncomment this line for real model
+
+        // 1. Initial scene setup
+        const scene = new THREE.Scene();
+        // Add fog to scene for better depth
+        scene.fog = new THREE.Fog(0xc3cfe2, 5, 20);
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 1.5, 6); // Camera position
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        // Enable shadows
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 1, 0);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 2;
+        controls.maxDistance = 10;
+        controls.maxPolarAngle = Math.PI / 2 + 0.1; // Prevent going too far below ground
+
+        // 2. Advanced lighting
+        const ambientLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+        scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(5, 5, 5);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 1024;
+        directionalLight.shadow.mapSize.height = 1024;
+        scene.add(directionalLight);
+
+        // 3. Build model (mannequin made from geometric shapes)
+        const mannequin = new THREE.Group();
+        const skinMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0xe0ac69, // Skin color
+            roughness: 0.4,
+            metalness: 0.1
+        });
+
+        // Body parts
+        // Hips (base placement)
+        const hipsGeom = new THREE.SphereGeometry(0.35, 32, 32);
+        const hips = new THREE.Mesh(hipsGeom, skinMaterial);
+        hips.position.y = 1.1; // Height from ground
+        hips.castShadow = true;
+        mannequin.add(hips);
+
+        // Belly
+        const bellyGeom = new THREE.SphereGeometry(0.32, 32, 32);
+        const belly = new THREE.Mesh(bellyGeom, skinMaterial);
+        belly.position.y = 0.35;
+        belly.castShadow = true;
+        hips.add(belly);
+
+        // Chest / upper body
+        const chestGeom = new THREE.SphereGeometry(0.33, 32, 32);
+        const chest = new THREE.Mesh(chestGeom, skinMaterial);
+        chest.position.y = 0.35;
+        chest.castShadow = true;
+        belly.add(chest);
+
+        // Head and neck
+        const neckGeom = new THREE.CylinderGeometry(0.08, 0.1, 0.2, 16);
+        const neck = new THREE.Mesh(neckGeom, skinMaterial);
+        neck.position.y = 0.35;
+        chest.add(neck);
+
+        const headGeom = new THREE.SphereGeometry(0.22, 32, 32);
+        const head = new THREE.Mesh(headGeom, skinMaterial);
+        head.position.y = 0.25;
+        head.castShadow = true;
+        neck.add(head);
+
+        // Legs
+        const legGeom = new THREE.CapsuleGeometry(0.14, 0.8, 16, 16);
+        const leftLeg = new THREE.Mesh(legGeom, skinMaterial);
+        leftLeg.position.set(-0.18, -0.5, 0);
+        leftLeg.castShadow = true;
+        hips.add(leftLeg);
+        
+        const rightLeg = new THREE.Mesh(legGeom, skinMaterial);
+        rightLeg.position.set(0.18, -0.5, 0);
+        rightLeg.castShadow = true;
+        hips.add(rightLeg);
+
+        // Arms
+        const armGeom = new THREE.CapsuleGeometry(0.09, 0.7, 16, 16);
+        const leftArm = new THREE.Mesh(armGeom, skinMaterial);
+        leftArm.position.set(-0.42, -0.1, 0);
+        leftArm.rotation.z = Math.PI / 15; // Slight distance from body
+        leftArm.castShadow = true;
+        chest.add(leftArm);
+
+        const rightArm = new THREE.Mesh(armGeom, skinMaterial);
+        rightArm.position.set(0.42, -0.1, 0);
+        rightArm.rotation.z = -Math.PI / 15;
+        rightArm.castShadow = true;
+        chest.add(rightArm);
+
+        scene.add(mannequin);
+
+        // -------------------------------------------------------------
+        // Guide: Using real GLTF model with Morph Targets (Blendshapes)
+        // -------------------------------------------------------------
+        /*
+        let realModel, bodyMesh;
+        const loader = new GLTFLoader();
+        loader.load('path/to/your/female_model.glb', function (gltf) {
+            realModel = gltf.scene;
+            scene.add(realModel);
+            
+            // Find the main body mesh that has Morph settings
+            realModel.traverse((child) => {
+                if (child.isMesh && child.morphTargetDictionary) {
+                    bodyMesh = child;
+                }
+            });
+        });
+
+        // Then in updateModel apply slider values to Morph:
+        function updateRealModel() {
+            if(!bodyMesh) return;
+            // Assume index 0 is fat, 1 thin, 2 pregnancy/big belly
+            const weightValue = document.getElementById('weightSlider').value / 100;
+            const bellyValue = document.getElementById('bellySlider').value / 100;
+            
+            bodyMesh.morphTargetInfluences[bodyMesh.morphTargetDictionary['Fat']] = weightValue;
+            bodyMesh.morphTargetInfluences[bodyMesh.morphTargetDictionary['Belly_Big']] = bellyValue;
+        }
+        */
+        // -------------------------------------------------------------
+
+        // 4. Ground and environment
+        const planeGeom = new THREE.PlaneGeometry(20, 20);
+        const planeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+        const plane = new THREE.Mesh(planeGeom, planeMat);
+        plane.rotation.x = -Math.PI / 2;
+        plane.receiveShadow = true;
+        scene.add(plane);
+
+        const gridHelper = new THREE.GridHelper(20, 40, 0x000000, 0x000000);
+        gridHelper.material.opacity = 0.1;
+        gridHelper.material.transparent = true;
+        scene.add(gridHelper);
+
+        // 5. Get form elements and handle events
+        const sliders = {
+            height: document.getElementById('heightSlider'),
+            weight: document.getElementById('weightSlider'),
+            belly: document.getElementById('bellySlider'),
+            hips: document.getElementById('hipsSlider')
+        };
+        const displays = {
+            height: document.getElementById('heightVal'),
+            weight: document.getElementById('weightVal'),
+            belly: document.getElementById('bellyVal'),
+            hips: document.getElementById('hipsVal')
+        };
+
+        function updateModel() {
+            // Update displayed text
+            displays.height.innerText = sliders.height.value;
+            displays.weight.innerText = sliders.weight.value + '%';
+            displays.belly.innerText = sliders.belly.value + '%';
+            displays.hips.innerText = sliders.hips.value + '%';
+
+            // a) Height adjustment (overall scale)
+            const heightFactor = sliders.height.value / 170;
+            mannequin.scale.set(heightFactor, heightFactor, heightFactor);
+
+            // b) Apply shape changes (weight, belly, lower body)
+            // Convert percent values to scale factor
+            const weightFactor = 1 + (sliders.weight.value / 100) * 0.4; // Max 40% overall thickness increase
+            const bellyFactor = 1 + (sliders.belly.value / 100) * 0.6;   // Extra increase for belly
+            const hipsFactor = 1 + (sliders.hips.value / 100) * 0.5;     // Extra increase for hips and legs
+
+            // Apply overall weight to upper body and arms
+            chest.scale.set(weightFactor, 1, weightFactor);
+            leftArm.scale.set(weightFactor, 1, weightFactor);
+            rightArm.scale.set(weightFactor, 1, weightFactor);
+            
+            // Head usually doesn't scale much with weight change, but we adjust it slightly
+            head.scale.set(1 + (weightFactor-1)*0.2, 1, 1 + (weightFactor-1)*0.2);
+
+            // Apply belly shape (combined overall weight + belly-specific setting)
+            belly.scale.set(weightFactor * bellyFactor, 1, weightFactor * bellyFactor);
+
+            // Apply lower body shape (combined overall weight + hips-specific setting)
+            hips.scale.set(weightFactor * hipsFactor, 1, weightFactor * hipsFactor);
+            leftLeg.scale.set(weightFactor * hipsFactor, 1, weightFactor * hipsFactor);
+            rightLeg.scale.set(weightFactor * hipsFactor, 1, weightFactor * hipsFactor);
+        }
+
+        // Add event listener to all sliders
+        Object.values(sliders).forEach(slider => {
+            slider.addEventListener('input', updateModel);
+        });
+
+        // 6. Animation loop and render
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Handle window resize
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+    </script>
+</body>
+</html>
